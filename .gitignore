@@ -1,0 +1,44 @@
+# Dependencias
+node_modules/
+package-lock.json
+
+# Variables de entorno (CRÍTICO - NO SUBIR)
+.env
+.env.local
+.env.production
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDEs y editores
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Archivos temporales
+*.tmp
+*.temp
+.cache/
+
+# Build y dist
+dist/
+build/
+
+# Archivos de prueba
+coverage/
+.nyc_output/
+
+# Otros
+*.bak
+.eslintcache
