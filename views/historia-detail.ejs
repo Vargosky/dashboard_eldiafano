@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Historia #<%= historia.id %> | Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- v2.0 - forzar refresh -->
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+  <header class="bg-gray-800 border-b border-gray-700 px-6 py-4">
+    <div class="flex justify-between items-center">
+      <a href="/dashboard" class="text-blue-400 hover:text-blue-300">← Dashboard</a>
+      <a href="/logout" class="text-sm text-red-400">Salir</a>
+    </div>
+  </header>
+
+  <div class="flex h-[calc(100vh-73px)]">
+    <!-- Columna Izquierda: Historia y sus noticias -->
+    <div class="flex-1 overflow-y-auto p-6">
+      <!-- Header Historia -->
+      <div class="bg-gray-800 border border-gray-700 rounded-lg p-6 mb-6">
+        <div class="flex items-center gap-2 mb-4">
+          <span class="bg-blue-600 px-2 py-1 text-xs font-mono rounded">#<%= historia.id %></span>
+          <span class="text-sm text-gray-400">Peso: <%= (historia.peso_relevancia || 0).toFixed(1) %></span>
+          <% if (historia.necesita_reproceso) { %>
+            <span class="bg-yellow-600 px-2 py-1 text-xs rounded">⚠ Sucia</span>
+          <% } %>
+        </div>
+        <h1 class="text-2xl font-bold mb-4"><%= historia.titulo_generado %></h1>
+        <p class="text-gray-300 mb-4 text-sm"><%= historia.resumen_ia || 'Sin resumen' %></p>
+        
+        <div class="flex gap-2">
+          <button onclick="toggleFusionar()" class="bg-purple-600 hover:bg-purple-700 px-3 py-2 rounded text-sm">
+            Fusionar historia
+          </button>
+        </div>
+      </div>
+
+      <!-- Fusionar (oculto) -->
+      <div id="fusionar" class="hidden bg-gray-800 border border-yellow-600 rounded-lg p-4 mb-6">
+        <h3 class="font-bold mb-3 text-sm">Fusionar con Historia</h3>
+        <form action="/historias/<%= historia.id %>/fusionar" method="POST" class="flex gap-2">
+          <input type="hidden" name="historia_destino_id" value="">
+          <input type="number" name="historia_destino_id" placeholder="ID destino" required
+            class="flex-1 bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm">
+          <button type="submit" class="bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded text-sm">Fusionar</button>
+        </form>
+        <p class="text-xs text-gray-400 mt-2">Las noticias se moverán a la historia destino y esta se marcará inactiva.</p>
+      </div>
+
+      <!-- Noticias de esta historia -->
+      <h2 class="text-lg font-bold mb-4">Noticias vinculadas (<%= noticias.length %>)</h2>
+      <div class="space-y-2">
+        <% if (noticias.length === 0) { %>
+          <div class="text-center py-10 text-gray-500 text-sm">
+            No hay noticias vinculadas. Usa el panel de la derecha para agregar.
+          </div>
+        <% } %>
+        
+        <% noticias.forEach(noticia => { %>
+          <div class="bg-gray-800 border border-gray-700 rounded p-3 flex justify-between items-start text-sm">
+            <div class="flex-1">
+              <div class="flex items-center gap-2 mb-1">
+                <span class="bg-gray-700 px-2 py-0.5 text-xs font-mono rounded">N:<%= noticia.id %></span>
+                <span class="bg-blue-900 px-2 py-0.5 text-xs rounded"><%= noticia.medio_nombre %></span>
+              </div>
+              <h4 class="font-semibold mb-1 text-sm"><%= noticia.titulo %></h4>
+              <a href="<%= noticia.link %>" target="_blank" class="text-xs text-blue-400 hover:underline">
+                Ver fuente →
+              </a>
+            </div>
+            
+            <form action="/historias/<%= historia.id %>/desvincular" method="POST">
+              <input type="hidden" name="noticia_id" value="<%= noticia.id %>">
+              <button type="submit" class="text-red-400 hover:text-red-300 text-xs">✕</button>
+            </form>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+
+    <!-- Panel Derecho: Búsqueda de noticias -->
+    <div class="w-96 bg-gray-800 border-l border-gray-700 overflow-y-auto p-4">
+      <h2 class="text-lg font-bold mb-4">Buscar Noticias</h2>
+      
+      <!-- Filtros -->
+      <div class="space-y-3 mb-4">
+        <input 
+          type="text" 
+          id="searchText" 
+          placeholder="Buscar por título..." 
+          class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm"
+          onkeyup="filtrarNoticias()"
+        >
+        
+        <select id="filterMedio" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm" onchange="filtrarNoticias()">
+          <option value="">Todos los medios</option>
+          <% medios.forEach(medio => { %>
+            <option value="<%= medio.id %>"><%= medio.nombre %></option>
+          <% }) %>
+        </select>
+        
+        <select id="filterEstado" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm" onchange="filtrarNoticias()">
+          <option value="">Todas</option>
+          <option value="huerfanas">Solo huérfanas</option>
+          <option value="asignadas">Solo asignadas</option>
+        </select>
+      </div>
+
+      <!-- Lista de noticias -->
+      <div id="listaTodasNoticias" class="space-y-2">
+        <% todasNoticias.forEach(noticia => { %>
+          <div class="noticia-item bg-gray-700 border border-gray-600 rounded p-3" 
+               data-medio="<%= noticia.medio_id %>"
+               data-estado="<%= noticia.historia_id ? 'asignadas' : 'huerfanas' %>"
+               data-titulo="<%= noticia.titulo.toLowerCase() %>">
+            
+            <div class="flex items-center gap-2 mb-1">
+              <span class="bg-gray-800 px-2 py-0.5 text-xs font-mono">N:<%= noticia.id %></span>
+              <span class="bg-blue-900 px-2 py-0.5 text-xs"><%= noticia.medio_nombre %></span>
+              <% if (noticia.historia_id) { %>
+                <span class="text-xs text-yellow-400">#H<%= noticia.historia_id %></span>
+              <% } %>
+            </div>
+            
+            <h4 class="text-xs font-semibold mb-2 line-clamp-2"><%= noticia.titulo %></h4>
+            
+            <!-- FORM CORREGIDO v2 -->
+            <form action="/historias/<%= historia.id %>/agregar-noticia" method="POST">
+              <input type="hidden" name="noticia_id" value="<%= noticia.id %>">
+              <button type="submit" class="w-full bg-green-600 hover:bg-green-700 px-2 py-1 rounded text-xs">
+                ➕ Agregar a esta historia
+              </button>
+            </form>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function toggleFusionar() {
+      document.getElementById('fusionar').classList.toggle('hidden');
+    }
+
+    function filtrarNoticias() {
+      const searchText = document.getElementById('searchText').value.toLowerCase();
+      const filterMedio = document.getElementById('filterMedio').value;
+      const filterEstado = document.getElementById('filterEstado').value;
+      
+      const items = document.querySelectorAll('.noticia-item');
+      
+      items.forEach(item => {
+        const titulo = item.dataset.titulo;
+        const medio = item.dataset.medio;
+        const estado = item.dataset.estado;
+        
+        let mostrar = true;
+        
+        if (searchText && !titulo.includes(searchText)) mostrar = false;
+        if (filterMedio && medio !== filterMedio) mostrar = false;
+        if (filterEstado && estado !== filterEstado) mostrar = false;
+        
+        item.style.display = mostrar ? 'block' : 'none';
+      });
+    }
+  </script>
+</body>
+</html>

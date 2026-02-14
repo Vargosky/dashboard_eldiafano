@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - El Diáfano</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+  <!-- Header -->
+  <header class="bg-gray-800 border-b border-gray-700 px-6 py-4">
+    <div class="flex justify-between items-center">
+      <div class="flex items-center gap-4">
+        <h1 class="text-2xl font-black">
+          EL <span class="text-blue-500">DIÁFANO</span> <span class="text-gray-500 text-sm">Admin</span>
+        </h1>
+        
+        <% if (totalSucias > 0) { %>
+          <span class="bg-yellow-600 text-white px-3 py-1 rounded-full text-xs font-bold animate-pulse">
+            ⚠ <%= totalSucias %> sucias
+          </span>
+        <% } %>
+      </div>
+      <div class="flex items-center gap-4">
+        <span class="text-sm text-gray-400"><%= userNombre %></span>
+        <a href="/logout" class="text-sm text-red-400 hover:text-red-300">Salir</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Layout 2 columnas -->
+  <div class="flex h-[calc(100vh-73px)]">
+    <!-- Columna Izquierda: Historias -->
+    <div class="flex-1 overflow-y-auto p-6">
+      <!-- Filtros de historias -->
+      <div class="flex items-center gap-4 mb-6">
+        <h2 class="text-xl font-bold">Historias</h2>
+        <div class="flex gap-2">
+          <a href="/dashboard" 
+             class="px-3 py-1 rounded text-xs <%= filtro === 'todas' ? 'bg-blue-600' : 'bg-gray-700 hover:bg-gray-600' %>">
+            Todas (<%= totalTodas %>)
+          </a>
+          <a href="/dashboard?filtro=sucias" 
+             class="px-3 py-1 rounded text-xs <%= filtro === 'sucias' ? 'bg-yellow-600' : 'bg-gray-700 hover:bg-gray-600' %>">
+            Sucias (<%= totalSucias %>)
+          </a>
+          <a href="/dashboard?filtro=limpias" 
+             class="px-3 py-1 rounded text-xs <%= filtro === 'limpias' ? 'bg-green-600' : 'bg-gray-700 hover:bg-gray-600' %>">
+            Limpias (<%= totalLimpias %>)
+          </a>
+        </div>
+      </div>
+
+      <!-- Lista de historias -->
+      <div class="space-y-3">
+        <% if (historias.length === 0) { %>
+          <div class="text-center py-20 text-gray-500">
+            No hay historias
+          </div>
+        <% } %>
+
+        <% historias.forEach(historia => { %>
+          <div class="bg-gray-800 border <%= historia.necesita_reproceso ? 'border-yellow-600' : 'border-gray-700' %> rounded-lg p-4">
+            <div class="flex justify-between items-start mb-3">
+              <div class="flex-1">
+                <div class="flex items-center gap-2 mb-2">
+                  <span class="bg-blue-600 text-white text-xs font-mono font-bold px-2 py-1 rounded">#<%= historia.id %></span>
+                  <span class="text-xs text-gray-500"><%= historia.total_noticias %>N | <%= historia.total_medios %>M</span>
+                  
+                  <% if (historia.necesita_reproceso) { %>
+                    <span class="bg-yellow-600 text-white px-2 py-1 text-xs rounded">⚠</span>
+                  <% } else { %>
+                    <span class="bg-green-800 text-green-300 px-2 py-1 text-xs rounded">✓</span>
+                  <% } %>
+                </div>
+                <h3 class="text-sm font-bold"><%= historia.titulo_generado %></h3>
+              </div>
+              
+              <!-- Peso -->
+              <div class="flex items-center gap-1 bg-gray-700 rounded px-2 py-1">
+                <form action="/historias/<%= historia.id %>/peso" method="POST" class="inline">
+                  <input type="hidden" name="delta" value="-10">
+                  <button type="submit" class="text-red-400 text-xs">-</button>
+                </form>
+                
+                <span class="text-xs font-mono w-10 text-center"><%= (historia.peso_relevancia || 0).toFixed(1) %></span>
+                
+                <form action="/historias/<%= historia.id %>/peso" method="POST" class="inline">
+                  <input type="hidden" name="delta" value="10">
+                  <button type="submit" class="text-green-400 text-xs">+</button>
+                </form>
+              </div>
+            </div>
+
+            <p class="text-xs text-gray-400 mb-3 line-clamp-2"><%= historia.resumen_ia || 'Sin resumen' %></p>
+
+            <div class="flex gap-2">
+              <a href="/historias/<%= historia.id %>" class="text-xs bg-blue-600 hover:bg-blue-700 px-2 py-1 rounded">
+                Ver
+              </a>
+              
+              <% if (historia.necesita_reproceso) { %>
+                <form action="/historias/<%= historia.id %>/marcar-limpia" method="POST" class="inline">
+                  <button type="submit" class="text-xs bg-green-600 hover:bg-green-700 px-2 py-1 rounded">✓</button>
+                </form>
+              <% } %>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+
+    <!-- Panel Derecho: Noticias Recientes -->
+    <div class="w-[500px] bg-gray-800 border-l border-gray-700 overflow-y-auto p-4">
+      <h2 class="text-lg font-bold mb-4">Noticias Recientes (<%= noticiasRecientes.length %>)</h2>
+      
+      <!-- Filtros -->
+      <div class="space-y-2 mb-4">
+        <input 
+          type="text" 
+          id="searchNoticias" 
+          placeholder="Buscar..." 
+          class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm"
+          onkeyup="filtrarNoticiasRecientes()"
+        >
+        
+        <select id="filterMedioRecientes" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm" onchange="filtrarNoticiasRecientes()">
+          <option value="">Todos los medios</option>
+          <% medios.forEach(medio => { %>
+            <option value="<%= medio.id %>"><%= medio.nombre %></option>
+          <% }) %>
+        </select>
+        
+        <select id="filterEstadoRecientes" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm" onchange="filtrarNoticiasRecientes()">
+          <option value="">Todas</option>
+          <option value="huerfanas">Huérfanas</option>
+          <option value="asignadas">Asignadas</option>
+        </select>
+
+        <input 
+          type="date" 
+          id="filterFecha" 
+          class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm"
+          onchange="filtrarNoticiasRecientes()"
+        >
+      </div>
+
+      <!-- Lista de noticias -->
+      <div class="space-y-2">
+        <% noticiasRecientes.forEach(noticia => { %>
+          <div class="noticia-reciente bg-gray-700 border border-gray-600 rounded p-3"
+               data-medio="<%= noticia.medio_id %>"
+               data-estado="<%= noticia.historia_id ? 'asignadas' : 'huerfanas' %>"
+               data-titulo="<%= noticia.titulo.toLowerCase() %>"
+               data-fecha="<%= new Date(noticia.created_at).toISOString().substring(0, 10) %>">
+            
+            <div class="flex items-center gap-2 mb-1">
+              <span class="bg-gray-800 px-2 py-0.5 text-xs font-mono">N:<%= noticia.id %></span>
+              <span class="bg-blue-900 px-2 py-0.5 text-xs"><%= noticia.medio_nombre %></span>
+              <% if (noticia.historia_id) { %>
+                <a href="/historias/<%= noticia.historia_id %>" class="text-xs text-yellow-400 hover:underline">
+                  #H<%= noticia.historia_id %>
+                </a>
+              <% } %>
+            </div>
+            
+            <h4 class="text-xs font-semibold mb-2 line-clamp-2"><%= noticia.titulo %></h4>
+            
+            <!-- Formulario para asignar a historia -->
+            <div class="flex gap-1">
+              <input 
+                type="number" 
+                placeholder="ID historia" 
+                id="historia_id_<%= noticia.id %>"
+                class="flex-1 bg-gray-800 border border-gray-600 rounded px-2 py-1 text-xs"
+              >
+              <button 
+                onclick="asignarNoticia(<%= noticia.id %>)"
+                class="bg-green-600 hover:bg-green-700 px-3 py-1 rounded text-xs">
+                Asignar
+              </button>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function filtrarNoticiasRecientes() {
+      const searchText = document.getElementById('searchNoticias').value.toLowerCase();
+      const filterMedio = document.getElementById('filterMedioRecientes').value;
+      const filterEstado = document.getElementById('filterEstadoRecientes').value;
+      const filterFecha = document.getElementById('filterFecha').value;
+      
+      const items = document.querySelectorAll('.noticia-reciente');
+      
+      items.forEach(item => {
+        const titulo = item.dataset.titulo;
+        const medio = item.dataset.medio;
+        const estado = item.dataset.estado;
+        const fecha = item.dataset.fecha;
+        
+        let mostrar = true;
+        
+        if (searchText && !titulo.includes(searchText)) mostrar = false;
+        if (filterMedio && medio !== filterMedio) mostrar = false;
+        if (filterEstado && estado !== filterEstado) mostrar = false;
+        if (filterFecha && fecha !== filterFecha) mostrar = false;
+        
+        item.style.display = mostrar ? 'block' : 'none';
+      });
+    }
+
+    function asignarNoticia(noticiaId) {
+      const historiaId = document.getElementById(`historia_id_${noticiaId}`).value;
+      
+      if (!historiaId) {
+        alert('Ingresa el ID de la historia');
+        return;
+      }
+      
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = `/historias/${historiaId}/agregar-noticia`;
+      
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'noticia_id';
+      input.value = noticiaId;
+      
+      form.appendChild(input);
+      document.body.appendChild(form);
+      form.submit();
+    }
+  </script>
+</body>
+</html>
