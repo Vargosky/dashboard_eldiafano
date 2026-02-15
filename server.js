@@ -40,9 +40,6 @@ app.get('/', (req, res) => {
 });
 
 // Dashboard principal
-// Dashboard principal
-// Dashboard principal
-// Dashboard principal
 app.get('/dashboard', requireAuth, async (req, res) => {
   try {
     const filtro = req.query.filtro || 'todas';
@@ -78,7 +75,6 @@ app.get('/dashboard', requireAuth, async (req, res) => {
         AND fecha > NOW() - INTERVAL '2 days'
     `);
 
-    // NUEVO: Noticias recientes para panel derecho
     const noticiasRecientesRes = await pool.query(`
       SELECT 
         n.*,
@@ -91,7 +87,6 @@ app.get('/dashboard', requireAuth, async (req, res) => {
       LIMIT 300
     `);
 
-    // Medios para filtro
     const mediosRes = await pool.query('SELECT id, nombre FROM medios WHERE id IN (1,2,3,6,40) ORDER BY nombre');
 
     const stats = statsRes.rows[0];
@@ -109,6 +104,33 @@ app.get('/dashboard', requireAuth, async (req, res) => {
   } catch (error) {
     console.error('Error:', error);
     res.send('Error al cargar historias');
+  }
+});
+
+// ✅ NUEVA RUTA: Mover noticia a otra historia
+app.post('/api/mover-noticia', requireAuth, async (req, res) => {
+  const { noticia_id, historia_destino_id } = req.body;
+  
+  try {
+    console.log(`🔄 Moviendo noticia ${noticia_id} a historia ${historia_destino_id}`);
+    
+    // Actualizar la noticia
+    await pool.query(
+      'UPDATE noticias SET historia_id = $1, updated_at = NOW() WHERE id = $2',
+      [historia_destino_id, noticia_id]
+    );
+
+    // Marcar historia destino como sucia
+    await pool.query(
+      'UPDATE historias SET necesita_reproceso = true WHERE id = $1',
+      [historia_destino_id]
+    );
+
+    console.log('✅ Noticia movida exitosamente');
+    res.json({ success: true });
+  } catch (error) {
+    console.error('❌ Error moviendo noticia:', error);
+    res.status(500).json({ error: error.message });
   }
 });
 

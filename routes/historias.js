@@ -100,10 +100,37 @@ router.post('/:id/agregar-noticia', async (req, res) => {
 });
 
 // POST /historias/:id/fusionar - Fusionar con otra historia
+// router.post('/:id/fusionar', async (req, res) => {
+//   try {
+//     const { id } = req.params;
+//     const { historia_destino_id } = req.body;
+    
+//     // Mover todas las noticias a la historia destino
+//     await pool.query(
+//       'UPDATE noticias SET historia_id = $1 WHERE historia_id = $2',
+//       [historia_destino_id, id]
+//     );
+    
+//     // Marcar historia como inactiva
+//     await pool.query(
+//       'UPDATE historias SET estado = $1 WHERE id = $2',
+//       ['inactivo', id]
+//     );
+    
+//     res.redirect('/dashboard');
+//   } catch (error) {
+//     console.error('Error:', error);
+//     res.redirect(`/historias/${id}`);
+//   }
+// });
+
+// POST /historias/:id/fusionar - Fusionar con otra historia
 router.post('/:id/fusionar', async (req, res) => {
   try {
     const { id } = req.params;
     const { historia_destino_id } = req.body;
+    
+    console.log(`🔀 Fusionando historia ${id} → ${historia_destino_id}`);
     
     // Mover todas las noticias a la historia destino
     await pool.query(
@@ -111,15 +138,22 @@ router.post('/:id/fusionar', async (req, res) => {
       [historia_destino_id, id]
     );
     
-    // Marcar historia como inactiva
+    // Marcar historia destino como SUCIA para que workflow 3 la reprocese
+    await pool.query(
+      'UPDATE historias SET necesita_reproceso = true WHERE id = $1',
+      [historia_destino_id]
+    );
+    
+    // Marcar historia origen como inactiva
     await pool.query(
       'UPDATE historias SET estado = $1 WHERE id = $2',
       ['inactivo', id]
     );
     
+    console.log('✅ Historias fusionadas exitosamente');
     res.redirect('/dashboard');
   } catch (error) {
-    console.error('Error:', error);
+    console.error('❌ Error fusionando:', error);
     res.redirect(`/historias/${id}`);
   }
 });

@@ -99,6 +99,13 @@
                 Ver
               </a>
               
+              <!-- ✅ NUEVO: Botón Unir -->
+              <button 
+                onclick="abrirModalUnir(<%= historia.id %>, '<%= (historia.titulo_generado || '').replace(/'/g, "\\'").replace(/"/g, '&quot;') %>')"
+                class="text-xs bg-purple-600 hover:bg-purple-700 px-2 py-1 rounded">
+                Unir →
+              </button>
+              
               <% if (historia.necesita_reproceso) { %>
                 <form action="/historias/<%= historia.id %>/marcar-limpia" method="POST" class="inline">
                   <button type="submit" class="text-xs bg-green-600 hover:bg-green-700 px-2 py-1 rounded">✓</button>
@@ -151,7 +158,7 @@
           <div class="noticia-reciente bg-gray-700 border border-gray-600 rounded p-3"
                data-medio="<%= noticia.medio_id %>"
                data-estado="<%= noticia.historia_id ? 'asignadas' : 'huerfanas' %>"
-               data-titulo="<%= noticia.titulo.toLowerCase() %>"
+               data-titulo="<%= (noticia.titulo || '').toLowerCase() %>"
                data-fecha="<%= new Date(noticia.created_at).toISOString().substring(0, 10) %>">
             
             <div class="flex items-center gap-2 mb-1">
@@ -164,7 +171,7 @@
               <% } %>
             </div>
             
-            <h4 class="text-xs font-semibold mb-2 line-clamp-2"><%= noticia.titulo %></h4>
+            <h4 class="text-xs font-semibold mb-2 line-clamp-2"><%= noticia.titulo || 'Sin título' %></h4>
             
             <!-- Formulario para asignar a historia -->
             <div class="flex gap-1">
@@ -186,7 +193,74 @@
     </div>
   </div>
 
+  <!-- ✅ MODAL UNIR HISTORIAS -->
+  <div id="modalUnir" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50" onclick="cerrarModalSiClickFuera(event)">
+    <div class="bg-gray-800 rounded-lg p-6 max-w-3xl w-full mx-4 max-h-[85vh] overflow-y-auto border-2 border-purple-500" onclick="event.stopPropagation()">
+      <h2 class="text-2xl font-bold mb-4 text-purple-400">🔀 Unir Historias</h2>
+      
+      <div class="mb-4 p-4 bg-gray-700 rounded border-l-4 border-purple-500">
+        <p class="text-xs text-gray-400 mb-1">Historia origen (se marcará como inactiva):</p>
+        <p id="historiaOrigen" class="text-sm font-bold"></p>
+      </div>
+
+      <div class="mb-4">
+        <label class="block text-sm font-semibold mb-2 text-gray-300">Buscar historia destino:</label>
+        <input 
+          id="buscarHistoria" 
+          type="text" 
+          placeholder="Escribe para buscar..." 
+          class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-purple-500"
+          oninput="filtrarHistoriasUnir()"
+        >
+      </div>
+
+      <div class="mb-6">
+        <p class="text-sm font-semibold mb-2 text-gray-300">Selecciona con qué historia unir:</p>
+        <div class="max-h-96 overflow-y-auto space-y-2 border border-gray-600 rounded p-3 bg-gray-900">
+          <% historias.forEach(h => { %>
+            <div class="historia-unir-item p-3 border border-gray-600 rounded hover:bg-gray-700 cursor-pointer transition" 
+                 data-id="<%= h.id %>"
+                 data-titulo="<%= (h.titulo_generado || '').toLowerCase() %>"
+                 onclick="seleccionarHistoriaDestino(<%= h.id %>, this)">
+              <div class="flex justify-between items-start">
+                <div class="flex-1">
+                  <div class="flex items-center gap-2 mb-1">
+                    <span class="font-bold text-purple-400">#<%= h.id %></span>
+                    <span class="text-xs text-gray-400"><%= h.total_noticias %>N | <%= h.total_medios %>M</span>
+                    <% if (h.necesita_reproceso) { %>
+                      <span class="bg-yellow-600 px-1 py-0.5 text-xs rounded">⚠</span>
+                    <% } %>
+                  </div>
+                  <p class="text-sm"><%= h.titulo_generado || 'Sin título' %></p>
+                </div>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+      </div>
+
+      <div class="bg-yellow-900 border border-yellow-600 rounded p-3 mb-4">
+        <p class="text-xs text-yellow-200">
+          ⚠️ <strong>Importante:</strong> La historia origen quedará inactiva y todas sus noticias se moverán a la historia destino. 
+          La historia destino se marcará como <strong>sucia</strong> para que el workflow 3 regenere el título y resumen.
+        </p>
+      </div>
+
+      <div class="flex gap-3">
+        <button onclick="cerrarModalUnir()" class="flex-1 bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded font-semibold">
+          Cancelar
+        </button>
+        <button id="btnUnir" onclick="confirmarUnir()" class="flex-1 bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded font-semibold" disabled>
+          🔀 Unir Historias
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
+    let historiaOrigenId = null;
+    let historiaDestinoId = null;
+
     function filtrarNoticiasRecientes() {
       const searchText = document.getElementById('searchNoticias').value.toLowerCase();
       const filterMedio = document.getElementById('filterMedioRecientes').value;
@@ -233,6 +307,95 @@
       document.body.appendChild(form);
       form.submit();
     }
+
+    // ✅ FUNCIONES UNIR HISTORIAS
+    function abrirModalUnir(id, titulo) {
+      historiaOrigenId = id;
+      document.getElementById('historiaOrigen').textContent = `#${id}: ${titulo}`;
+      document.getElementById('modalUnir').classList.remove('hidden');
+      document.getElementById('buscarHistoria').value = '';
+      historiaDestinoId = null;
+      document.getElementById('btnUnir').disabled = true;
+      
+      // Resetear selecciones
+      document.querySelectorAll('.historia-unir-item').forEach(item => {
+        item.classList.remove('bg-purple-700', 'border-purple-500', 'border-2');
+        
+        // Ocultar la historia origen
+        if (parseInt(item.dataset.id) === id) {
+          item.style.display = 'none';
+        } else {
+          item.style.display = 'block';
+        }
+      });
+    }
+
+    function cerrarModalUnir() {
+      document.getElementById('modalUnir').classList.add('hidden');
+    }
+
+    function cerrarModalSiClickFuera(event) {
+      if (event.target.id === 'modalUnir') {
+        cerrarModalUnir();
+      }
+    }
+
+    function seleccionarHistoriaDestino(id, elem) {
+      historiaDestinoId = id;
+      
+      // Resetear selecciones
+      document.querySelectorAll('.historia-unir-item').forEach(item => {
+        item.classList.remove('bg-purple-700', 'border-purple-500', 'border-2');
+      });
+      
+      // Marcar seleccionada
+      elem.classList.add('bg-purple-700', 'border-purple-500', 'border-2');
+      
+      // Habilitar botón
+      document.getElementById('btnUnir').disabled = false;
+    }
+
+    function filtrarHistoriasUnir() {
+      const q = document.getElementById('buscarHistoria').value.toLowerCase();
+      document.querySelectorAll('.historia-unir-item').forEach(item => {
+        // No mostrar la historia origen
+        if (parseInt(item.dataset.id) === historiaOrigenId) {
+          item.style.display = 'none';
+          return;
+        }
+        
+        const titulo = item.dataset.titulo || '';
+        item.style.display = titulo.includes(q) ? 'block' : 'none';
+      });
+    }
+
+    function confirmarUnir() {
+      if (!historiaOrigenId || !historiaDestinoId) return;
+      
+      if (!confirm(`¿Unir historia #${historiaOrigenId} con historia #${historiaDestinoId}?\n\nLa historia #${historiaOrigenId} quedará inactiva.`)) {
+        return;
+      }
+      
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = `/historias/${historiaOrigenId}/fusionar`;
+      
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'historia_destino_id';
+      input.value = historiaDestinoId;
+      
+      form.appendChild(input);
+      document.body.appendChild(form);
+      form.submit();
+    }
+
+    // Cerrar con ESC
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        cerrarModalUnir();
+      }
+    });
   </script>
 </body>
 </html>
